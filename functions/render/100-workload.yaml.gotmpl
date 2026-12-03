@@ -49,7 +49,19 @@
 {{- $labels := deepCopy $s.labels }}
 {{- if ne $e.exposure "public" }}{{- $_ := set $labels "networking.knative.dev/visibility" "cluster-local" }}{{- end }}
 {{- $manifest := dict "apiVersion" "serving.knative.dev/v1" "kind" "Service" "metadata" (dict "name" $name "namespace" $namespace "labels" $labels "annotations" (dict "external-dns.alpha.kubernetes.io/cloudflare-proxied" "false")) "spec" (dict "template" (dict "metadata" (dict "labels" $s.labels "annotations" $annotations) "spec" $revision)) }}
-{{ include "webservice.object" (dict "state" $state "key" "service" "manifest" $manifest "policy" "DeriveFromObject") }}
+{{- /* progressiveDelivery.enabled: a progressive delivery controller (Flagger) owns Service traffic, so Crossplane creates and observes it but never updates it. */}}
+{{- $service := dict "state" $state "key" "service" "manifest" $manifest "policy" "DeriveFromObject" }}
+{{- if (dig "progressiveDelivery" "enabled" false $e) }}
+  {{- $policies := list }}
+  {{- if has "*" $e.managementPolicies }}
+    {{- $policies = list "Observe" "Create" "LateInitialize" "Delete" }}
+  {{- else }}
+    {{- range $e.managementPolicies }}{{- if ne . "Update" }}{{- $policies = append $policies . }}{{- end }}{{- end }}
+  {{- end }}
+  {{- if not $policies }}{{- fail "progressiveDelivery removes Update; managementPolicies must allow at least one other action" }}{{- end }}
+  {{- $_ := set $service "managementPolicies" $policies }}
+{{- end }}
+{{ include "webservice.object" $service }}
 {{- if $s.auth }}
 {{- if not $s.externalClient }}
 {{ include "webservice.usage" (dict "state" $state "by" "service" "of" "client-secret") }}

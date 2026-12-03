@@ -99,6 +99,12 @@ Kubernetes Object resources use deterministic native resource names. Start with 
 
 For an existing frontend service: install and verify the new configuration; render equivalent WebService output using the same image, identity policy, host and gateway; plan the Argo/Helm ownership handoff for each resource; migrate a normal PR preview first; verify private/public/login/teardown; then update the app chart to emit the XR.
 
+## Progressive delivery (opt-in)
+
+Set `spec.progressiveDelivery.enabled: true` to let a progressive delivery controller such as Flagger (`provider: knative`) own traffic shifting. The composition never renders `spec.traffic`; the Knative Service is created with Knative's defaults (100% to the latest ready revision) and the controller adjusts weights and writes its own annotations. In this mode the Knative Service Object drops the `Update` management policy (`["*"]` becomes `Observe, Create, LateInitialize, Delete`; an explicit `managementPolicies` list keeps its entries minus `Update`). Other resources (routing, certificates, authentication) are unchanged. See [the progressive example](examples/webservices/progressive.yaml).
+
+Tradeoff: Crossplane stops applying changes to the Service after creation, so changing `image`, `scaling`, `env` or other workload fields on the WebService no longer rolls out. Roll out by editing the Knative Service (GitOps or `kubectl`) and let Flagger promote it. Setting the flag back to `false` restores full reconciliation, which re-applies the composed Service. The default (`false`) renders exactly the same resources as before.
+
 ## Resources and status
 
 Every WebService owns a provider-kubernetes Object for its Knative Service. Private services also own a native Knative Certificate, logical Gateway, exact-host HTTPRoute and scoped ReferenceGrants. Logical Gateways share the configured private gateway Service and pods; the XR does not create a load balancer per application. TLS is issued and renewed by Knative's cert-manager integration.

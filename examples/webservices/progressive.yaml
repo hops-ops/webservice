@@ -1,0 +1,14 @@
+apiVersion: workloads.hops.ops.com.ai/v1alpha1
+kind: WebService
+metadata:
+  name: echo
+  namespace: preview-67
+spec:
+  image: hashicorp/http-echo:1.0.0
+  port: 5678
+  args:
+  - -text=progressive-webservice
+  # Hand traffic shifting to Flagger (provider: knative). Crossplane creates the
+  # Knative Service but never updates it afterwards.
+  progressiveDelivery:
+    enabled: true

@@ -237,6 +237,27 @@ spec:
                   type: string
                 x-kubernetes-preserve-unknown-fields: true
               tags: *id002
+              progressiveDelivery:
+                type: object
+                description: 'Opt-in hand-off of the Knative Service rollout to a progressive
+                  delivery controller such as Flagger (provider: knative). Off by default,
+                  in which case Crossplane fully manages the Knative Service.'
+                properties:
+                  enabled:
+                    type: boolean
+                    default: false
+                    description: 'When true the Knative Service Object is composed without the
+                      Update management policy (Observe, Create, LateInitialize and Delete
+                      remain, subject to managementPolicies). The composition never renders
+                      spec.traffic; it is created with Knative defaults (100% to the latest
+                      ready revision) and the controller then owns traffic weights and the
+                      annotations it writes. Tradeoff: Crossplane no longer applies later
+                      changes to the rendered Service, so changing image, scaling, env or
+                      other workload fields on the WebService does not roll out. Roll out a
+                      new revision by editing the Knative Service (for example through your
+                      GitOps tool or kubectl) and let the controller promote it. Set back to
+                      false to resume Crossplane reconciliation, which re-applies the
+                      composed Service and starts a new revision if it differs.'
               managementPolicies:
                 type: array
                 default:

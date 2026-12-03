@@ -260,3 +260,32 @@ with tempfile.TemporaryDirectory(dir=ROOT / ".tmp", prefix="lifecycle-") as temp
     custom_login = next(c for c in custom_native["spec"]["template"]["spec"]["containers"] if c["name"] == "login")
     assert {e["valueFrom"]["secretKeyRef"]["key"] for e in custom_login["env"]} == {"app_id", "app_secret", "session"}
     print("PASS external registration has no local identity/Secret ownership, requires fresh sessions, preserves private enforcement and maps Secret keys", flush=True)
+
+    # progressiveDelivery hands Service rollout to a controller such as Flagger. It never renders
+    # spec.traffic and removes only Update from the Service Object; everything else is unchanged.
+    def service_object(docs):
+        return next(d for d in docs if d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "service")
+
+    default_service = service_object(render(directory, XR, PLATFORM))
+    assert default_service["spec"]["managementPolicies"] == ["*"]
+    assert "traffic" not in default_service["spec"]["forProvider"]["manifest"]["spec"]
+    for flag in ({}, {"enabled": False}):
+        off = copy.deepcopy(XR)
+        off["spec"]["progressiveDelivery"] = flag
+        assert managed(render(directory, off, PLATFORM)) == managed(render(directory, XR, PLATFORM))
+    on = copy.deepcopy(XR)
+    on["spec"]["progressiveDelivery"] = {"enabled": True}
+    on_docs = render(directory, on, PLATFORM)
+    on_service = service_object(on_docs)
+    assert on_service["spec"]["managementPolicies"] == ["Observe", "Create", "LateInitialize", "Delete"]
+    assert on_service["spec"]["forProvider"] == default_service["spec"]["forProvider"]
+    assert "traffic" not in on_service["spec"]["forProvider"]["manifest"]["spec"]
+    others = lambda docs: {k: d for k, d in managed(docs).items() if k != "echo-service"}
+    assert others(on_docs) == others(render(directory, XR, PLATFORM)), "only the Service Object may change"
+    on["spec"]["managementPolicies"] = ["Observe", "Create", "Update", "Delete"]
+    assert service_object(render(directory, on, PLATFORM))["spec"]["managementPolicies"] == ["Observe", "Create", "Delete"]
+    on["spec"]["managementPolicies"] = ["Observe"]
+    assert service_object(render(directory, on, PLATFORM))["spec"]["managementPolicies"] == ["Observe"]
+    del on["spec"]["managementPolicies"]
+    assert managed(render(directory, on, PLATFORM, observe_ready(on_docs))) == managed(on_docs), "readiness changed the progressive Service"
+    print("PASS progressiveDelivery omits Update only on the Service Object, never renders traffic, and is a no-op when disabled", flush=True)

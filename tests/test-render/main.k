@@ -645,5 +645,108 @@ metav1alpha1.CompositionTest {
       }
     ]
   }
+},
+metav1alpha1.CompositionTest {
+  "metadata": {
+    "name": "progressive-delivery-disabled"
+  },
+  "spec": {
+    "compositionPath": "apis/webservices/composition.yaml",
+    "xrdPath": "apis/webservices/definition.yaml",
+    "timeoutSeconds": 90,
+    "validate": False,
+    "xr": {
+      "apiVersion": "workloads.hops.ops.com.ai/v1alpha1",
+      "kind": "WebService",
+      "metadata": {
+        "name": "echo",
+        "namespace": "preview-67"
+      },
+      "spec": {
+        "image": "hashicorp/http-echo:1.0.0",
+        "port": 5678,
+        "progressiveDelivery": {
+          "enabled": False
+        }
+      }
+    },
+    "extraResources": [
+      _platform
+    ],
+    "observedResources": [],
+    "assertResources": [
+      {
+        "apiVersion": "kubernetes.m.crossplane.io/v1alpha1",
+        "kind": "Object",
+        "metadata": {
+          "name": "echo-service"
+        },
+        "spec": {
+          "managementPolicies": [
+            "*"
+          ],
+          "forProvider": {
+            "manifest": {
+              "apiVersion": "serving.knative.dev/v1",
+              "kind": "Service"
+            }
+          }
+        }
+      }
+    ]
+  }
+},
+metav1alpha1.CompositionTest {
+  "metadata": {
+    "name": "progressive-delivery-enabled"
+  },
+  "spec": {
+    "compositionPath": "apis/webservices/composition.yaml",
+    "xrdPath": "apis/webservices/definition.yaml",
+    "timeoutSeconds": 90,
+    "validate": False,
+    "xr": {
+      "apiVersion": "workloads.hops.ops.com.ai/v1alpha1",
+      "kind": "WebService",
+      "metadata": {
+        "name": "echo",
+        "namespace": "preview-67"
+      },
+      "spec": {
+        "image": "hashicorp/http-echo:1.0.0",
+        "port": 5678,
+        "progressiveDelivery": {
+          "enabled": True
+        }
+      }
+    },
+    "extraResources": [
+      _platform
+    ],
+    "observedResources": [],
+    "assertResources": [
+      {
+        "apiVersion": "kubernetes.m.crossplane.io/v1alpha1",
+        "kind": "Object",
+        "metadata": {
+          "name": "echo-service"
+        },
+        "spec": {
+          "managementPolicies": [
+            "Observe",
+            "Create",
+            "LateInitialize",
+            "Delete"
+          ],
+          "forProvider": {
+            "manifest": {
+              "apiVersion": "serving.knative.dev/v1",
+              "kind": "Service"
+            }
+          }
+        }
+      }
+    ]
+  }
 }
 ]

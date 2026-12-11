@@ -1,0 +1,14 @@
+apiVersion: workloads.hops.ops.com.ai/v1alpha1
+kind: WebService
+metadata:
+  name: docs
+  namespace: preview-67
+spec:
+  platformRef:
+    name: preview
+  image: hashicorp/http-echo:1.0.0
+  port: 5678
+  exposure: private
+  # Another app in the preview: a host below the namespace, with its own certificate and listener.
+  # Without hostname it would be docs.preview-67.preview.example.com.
+  hostname: ui.preview-67.preview.example.com

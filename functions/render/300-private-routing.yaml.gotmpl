@@ -38,6 +38,9 @@
 {{- $annotations := dict "external-dns.alpha.kubernetes.io/cloudflare-proxied" "false" "external-dns.alpha.kubernetes.io/ttl" "120" }}
 {{- if $s.sharedGateway }}
   {{- $parent = dict "name" $g.shared.name "namespace" $g.namespace "sectionName" $g.shared.sectionName }}
+{{- end }}
+{{- if $s.platformDns }}
+  {{- /* The platform's wildcard record answers every host in the domain, at any depth. */}}
   {{- $_ := set $annotations "external-dns.alpha.kubernetes.io/controller" "platform-wildcard" }}
 {{- end }}
 {{- $route := dict "apiVersion" "gateway.networking.k8s.io/v1" "kind" "HTTPRoute" "metadata" (dict "name" (printf "%s-private" $name) "namespace" $namespace "labels" $s.labels "annotations" $annotations) "spec" (dict "parentRefs" (list $parent) "hostnames" (list $s.host) "rules" (list (dict "timeouts" (dict "request" (printf "%vs" ($state.spec.effective.requestTimeoutSeconds | default 300)) "backendRequest" (printf "%vs" ($state.spec.effective.requestTimeoutSeconds | default 300))) "filters" $filters "backendRefs" (list (dict "group" "" "kind" "Service" "name" $local.name "namespace" $local.namespace "port" ($local.port | default 80)))))) }}

@@ -146,8 +146,10 @@ with tempfile.TemporaryDirectory(dir=ROOT / ".tmp", prefix="lifecycle-") as temp
     shared = copy.deepcopy(PLATFORM)
     shared["data"]["privateGateway"]["shared"] = {"name": "private-platform", "sectionName": "https-preview"}
     shared_edges = AUTH_EDGES | CA_EDGE | {("route", "backend-grant"), ("route", "service")}
-    initial = render(directory, XR, shared)
-    final = render(directory, XR, shared, observe_ready(initial))
+    PRIMARY = copy.deepcopy(XR)
+    PRIMARY["spec"]["hostname"] = "preview-67.example.com"
+    initial = render(directory, PRIMARY, shared)
+    final = render(directory, PRIMARY, shared, observe_ready(initial))
     assert edges(final) == shared_edges
     objects = {d["metadata"]["annotations"]["crossplane.io/composition-resource-name"]: d for d in final if d["kind"] == "Object"}
     assert not {"gateway", "certificate", "tls-secret", "tls-grant"} & objects.keys()
@@ -158,7 +160,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / ".tmp", prefix="lifecycle-") as temp
         "apiVersion": "gateway.networking.k8s.io/v1", "kind": "Gateway",
         "metadata": {"name": "private-platform", "namespace": "istio-ingress"}}
     route = objects["route"]["spec"]["forProvider"]["manifest"]
-    host = "10-preview-67-echo.example.com"
+    host = "preview-67.example.com"
     assert route["spec"]["hostnames"] == [host]
     assert route["spec"]["parentRefs"] == [{"name": "private-platform", "namespace": "istio-ingress", "sectionName": "https-preview"}]
     assert route["metadata"]["annotations"]["external-dns.alpha.kubernetes.io/controller"] == "platform-wildcard"
@@ -167,33 +169,56 @@ with tempfile.TemporaryDirectory(dir=ROOT / ".tmp", prefix="lifecycle-") as temp
     dipped = observe_ready(initial)
     for d in dipped:
         d["status"]["conditions"][0]["status"] = "False"
-    assert managed(render(directory, XR, shared, dipped)) == managed(final)
+    assert managed(render(directory, PRIMARY, shared, dipped)) == managed(final)
     print("PASS shared ingress observes platform ownership, isolates hosts, disables DNS and retains resources during readiness dips", flush=True)
 
-    for name, namespace, explicit in [("x" * 63, "preview-67", None), ("echo", "other-preview", None), ("gateway", "preview-67", "preview-67.example.com")]:
+    # A host below the namespace is deeper than the platform wildcard: it gets its own certificate and listener.
+    for name, namespace, explicit, host in [("echo", "preview-67", None, "echo.preview-67.example.com"),
+                                            ("x" * 63, "other-preview", None, "x" * 63 + ".other-preview.example.com"),
+                                            ("docs", "preview-67", "ui.preview-67.example.com", "ui.preview-67.example.com"),
+                                            ("echo", "preview-67", "a.b.preview-67.example.com", "a.b.preview-67.example.com")]:
         xr = copy.deepcopy(XR)
         xr["metadata"].update(name=name, namespace=namespace)
         if explicit:
             xr["spec"]["hostname"] = explicit
-        docs = render(directory, xr, shared)
-        route = next(d["spec"]["forProvider"]["manifest"] for d in docs if d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "route")
-        label = route["spec"]["hostnames"][0].removesuffix(".example.com")
-        assert len(label) <= 63 and "." not in label
-        assert label == namespace or label.startswith(str(len(namespace)) + "-" + namespace + "-")
-    print("PASS long service names, separate namespaces and explicit primary hostnames remain single-label and namespace-owned", flush=True)
+        initial = render(directory, xr, shared)
+        final = render(directory, xr, shared, observe_ready(initial))
+        if name == "echo":  # edges() reads Usage names of the echo fixture.
+            assert edges(final) == AUTH_EDGES | CA_EDGE | ROUTE_EDGES | TLS_EDGES, host
+        objects = {d["metadata"]["annotations"]["crossplane.io/composition-resource-name"]: d for d in final if d["kind"] == "Object"}
+        assert "shared-gateway" not in objects
+        route = objects["route"]["spec"]["forProvider"]["manifest"]
+        assert route["spec"]["hostnames"] == [host]
+        gateway = objects["gateway"]["spec"]["forProvider"]["manifest"]
+        assert route["spec"]["parentRefs"] == [{"name": gateway["metadata"]["name"], "namespace": "istio-ingress", "sectionName": "web"}]
+        assert route["metadata"]["annotations"]["external-dns.alpha.kubernetes.io/controller"] == "platform-wildcard"
+        listener, = gateway["spec"]["listeners"]
+        assert (listener["hostname"], listener["protocol"], listener["port"]) == (host, "HTTPS", 443)
+        assert listener["allowedRoutes"]["namespaces"]["selector"]["matchLabels"] == {"kubernetes.io/metadata.name": namespace}
+        certificate = objects["certificate"]["spec"]["forProvider"]["manifest"]["spec"]
+        assert certificate["dnsNames"] == [host] and host.endswith("." + certificate["domain"])
+        assert listener["tls"]["certificateRefs"] == [{"kind": "Secret", "name": certificate["secretName"], "namespace": namespace}]
+    print("PASS hosts below the namespace get their own certificate, listener and namespace-only routes", flush=True)
+
+    legacy = copy.deepcopy(XR)
+    legacy["spec"]["hostname"] = "10-preview-67-echo.example.com"
+    route = next(d["spec"]["forProvider"]["manifest"] for d in render(directory, legacy, shared)
+                 if d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "route")
+    assert route["spec"]["parentRefs"] == [{"name": "private-platform", "namespace": "istio-ingress", "sectionName": "https-preview"}]
+    print("PASS existing length-prefixed hosts keep the shared listener", flush=True)
 
     # Mode changes must never elevate a shared observer into an owning resource.
-    from_owned = render(directory, XR, shared, observed)
+    from_owned = render(directory, PRIMARY, shared, observed)
     shared_key = next(d for d in from_owned if d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "shared-gateway")
     assert shared_key["spec"]["managementPolicies"] == ["Observe"]
     assert not any(d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "gateway" for d in from_owned)
-    from_shared = render(directory, XR, PLATFORM, observe_ready(render(directory, XR, shared)))
+    from_shared = render(directory, XR, PLATFORM, observe_ready(render(directory, PRIMARY, shared)))
     owning_key = next(d for d in from_shared if d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "gateway")
     assert owning_key["spec"]["forProvider"]["manifest"]["metadata"]["name"] == "echo-preview-67"
     assert not any(d["metadata"]["annotations"]["crossplane.io/composition-resource-name"] == "shared-gateway" for d in from_shared)
     print("PASS profile transitions use separate observe-only and owning Gateway identities", flush=True)
 
-    for last_label, explicit, expected_length in [(42, None, 253), (44, True, 247)]:
+    for last_label, explicit, expected_length in [(45, None, 253), (44, True, 247)]:
         platform = copy.deepcopy(shared)
         domain = ".".join(["a" * 63] * 3 + ["a" * last_label])
         platform["data"]["baseDomain"] = domain

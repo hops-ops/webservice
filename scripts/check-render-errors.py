@@ -55,25 +55,27 @@ for label, change, message in [
 
 shared = copy.deepcopy(PLATFORM)
 shared["data"]["privateGateway"]["shared"] = {"name": "private-platform", "sectionName": "https-preview"}
-for label, hostname in [("foreign namespace", "other.example.com"), ("foreign domain", "preview-67.other.com"), ("nested hostname", "echo.preview-67.example.com"), ("overlong hostname", "10-preview-67-" + "x" * 64 + ".example.com")]:
+for label, hostname in [("foreign namespace", "other.example.com"), ("foreign domain", "preview-67.other.com"),
+                        ("host below a foreign namespace", "echo.other-67.example.com"),
+                        ("host below a namespace suffix", "echo.x-preview-67.example.com"),
+                        ("host below a foreign domain", "echo.preview-67.other.com"),
+                        ("overlong hostname", "10-preview-67-" + "x" * 64 + ".example.com"),
+                        ("overlong label below the namespace", "x" * 64 + ".preview-67.example.com")]:
     invalid = copy.deepcopy(XR)
     invalid["spec"]["hostname"] = hostname
-    cases.append((label, invalid, shared, "shared private hostname must be one label"))
+    cases.append((label, invalid, shared, "shared private hostname must be <namespace>.<baseDomain> or a host below it"))
 for label, change in [("empty shared configuration", {"privateGateway": {"namespace": "istio-ingress", "service": "private.example.com", "shared": {}}}), ("missing shared listener", {"privateGateway": {"namespace": "istio-ingress", "service": "private.example.com", "shared": {"name": "private-platform"}}}), ("shared plaintext", {"tls": {"enabled": False}})]:
     invalid = copy.deepcopy(shared)
     invalid["data"].update(change)
     cases.append((label, XR, invalid, "shared private ingress requires name, sectionName and TLS"))
 invalid = copy.deepcopy(XR)
-invalid["metadata"]["namespace"] = "n" * 63
-cases.append(("overlong namespace", invalid, shared, "namespace is too long for a bounded hostname"))
-
-invalid = copy.deepcopy(XR)
 invalid["metadata"]["namespace"] = "10-preview-67-echo"
 invalid["spec"]["hostname"] = "10-preview-67-echo.example.com"
-cases.append(("primary versus generated collision", invalid, shared, "shared private hostname must be one label"))
+cases.append(("primary versus generated collision", invalid, shared, "shared private hostname must be <namespace>.<baseDomain> or a host below it"))
 
 long_domain = copy.deepcopy(shared)
-long_domain["data"]["baseDomain"] = ".".join(["a" * 63] * 3 + ["a" * 44])
+# The default host echo.preview-67.<domain> is 254 characters.
+long_domain["data"]["baseDomain"] = ".".join(["a" * 63] * 3 + ["a" * 46])
 cases.append(("complete hostname exceeds DNS length", XR, long_domain, "at most 253 characters total"))
 
 # External clients must never silently fall back to local provisioning.

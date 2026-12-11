@@ -9,3 +9,5 @@ spec:
   image: hashicorp/http-echo:1.0.0
   port: 5678
   exposure: private
+  # The primary application: the shared wildcard listener serves it.
+  hostname: preview-67.preview.example.com

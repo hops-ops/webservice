@@ -47,6 +47,7 @@ for label, change, message in [
     ("duplicate sidecars", {"sidecars": [{"name": "worker", "image": "example/worker:v1"}] * 2}, "sidecar names must be unique"),
     ("sidecar request port", {"sidecars": [{"name": "worker", "image": "example/worker:v1", "ports": [{"containerPort": 9000}]}]}, "sidecars cannot declare request ports"),
     ("reserved app mount", {"volumeMounts": [{"name": "oidc-ca", "mountPath": "/tmp/ca"}]}, "application mount oidc-ca is reserved"),
+    ("unapproved callback", {"auth": {"enabled": True, "callbackHost": "other.example.com"}}, "callbackHost requires"),
     ("public hostname override", {"hostname": "legacy.example.com", "exposure": "public"}, "hostname overrides require private exposure"),
 ]:
     invalid = copy.deepcopy(XR)

@@ -28,6 +28,12 @@
 {{- if and $private (or (empty (dig "privateGateway" "service" "" $p)) (empty (dig "privateGateway" "namespace" "" $p))) }}{{- fail "private exposure requires a platform privateGateway service and namespace" }}{{- end }}
 {{- if and $auth (eq $eff.exposure "cluster") }}{{- fail "browser authentication requires private or public exposure" }}{{- end }}
 {{- $identity := $p.auth | default dict }}
+{{- with $eff.auth.callbackHost }}
+  {{- if or (not $auth) (not $private) (not $tls) (empty $identity.callbackDomain) (ne . (printf "%s.%s" $namespace $identity.callbackDomain)) }}
+    {{- fail "callbackHost requires private TLS authentication and must match <namespace>.<platform auth.callbackDomain>" }}
+  {{- end }}
+{{- end }}
+{{- $callback := printf "%s://%s/oauth2/callback" (ternary "https" "http" $tls) ($eff.auth.callbackHost | default $host) }}
 {{- $groups := $eff.auth.allowedGroups | default ($identity.allowedGroups | default list) }}
 {{- $external := hasKey $eff.auth "existingClient" }}
 {{- $client := $eff.auth.existingClient | default dict }}
@@ -54,7 +60,7 @@
 {{- end }}
 {{- $gatewayName := printf "%s-%s" $name $namespace }}
 {{- if gt (len $gatewayName) 63 }}{{- $gatewayName = printf "%s-%s" (trunc 50 $gatewayName | trimSuffix "-") (sha256sum $gatewayName | trunc 12) }}{{- end }}
-{{- $_ := set $state "service" (dict "name" $name "namespace" $namespace "host" $host "clusterHost" (printf "%s.%s.svc.cluster.local" $name $namespace) "gatewayName" $gatewayName "sharedGateway" (and $private $sharedEnabled) "private" $private "auth" $auth "externalClient" $external "tls" $tls "groups" $groups "labels" $eff.labels "provider" ($p.providerConfigRef | default (dict "name" "default" "kind" "ClusterProviderConfig"))) }}
+{{- $_ := set $state "service" (dict "name" $name "namespace" $namespace "host" $host "callback" $callback "clusterHost" (printf "%s.%s.svc.cluster.local" $name $namespace) "gatewayName" $gatewayName "sharedGateway" (and $private $sharedEnabled) "private" $private "auth" $auth "externalClient" $external "tls" $tls "groups" $groups "labels" $eff.labels "provider" ($p.providerConfigRef | default (dict "name" "default" "kind" "ClusterProviderConfig"))) }}
 {{- end }}
 
 {{- if and $state.platform $state.service.auth (($state.platform.auth | default dict).caBundle) }}

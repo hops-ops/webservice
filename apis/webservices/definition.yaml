@@ -66,6 +66,11 @@ spec:
                   enabled:
                     type: boolean
                     default: false
+                  callbackHost:
+                    type: string
+                    maxLength: 253
+                    pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
+                    description: HTTPS login host for a private service behind a proxy. Must match <namespace>.<platform auth.callbackDomain>.
                   allowedGroups:
                     type: array
                     minItems: 1

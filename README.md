@@ -45,6 +45,8 @@ Use `envFrom` for same-namespace Secret/ConfigMap environment sources, or `env` 
 
 `sidecars` adds named companion containers. Names `app`, `login`, `queue-proxy` and `istio-proxy` are reserved; companions cannot declare request ports. Configure their probes, mounts, resources and security settings explicitly. Use the operator's Knative feature settings for init containers, multi-container probing and a shared process namespace. These features are not enabled by the XR.
 
+For a private TLS service behind an HTTPS proxy, set the platform profile's `auth.callbackDomain` to a domain controlled by the operator. Set `spec.auth.enabled: true` and `spec.auth.callbackHost: <namespace>.<callbackDomain>` on the service. This changes the browser callback for oauth2-proxy and the managed OIDC client together. Private DNS, certificates and routes keep their original hostname. The proxy must forward the callback and cookies to the login container and overwrite forwarded headers with the trusted browser host and scheme. Register the same callback separately for an existing client.
+
 An existing private endpoint can retain its exact DNS name through `hostname`. This override is accepted only with private exposure; ordinary services keep the default name. [Mounted service example](examples/webservices/mounted.yaml).
 
 Keep background services at `scaling.minReplicas: 1` and verify idle CPU availability on the target platform. Scale bounds apply per revision, so a maximum of one does not prevent old and new revisions from overlapping during rollout; use application coordination for singleton workers.

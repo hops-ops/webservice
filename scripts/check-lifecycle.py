@@ -120,6 +120,18 @@ with tempfile.TemporaryDirectory(dir=ROOT / ".tmp", prefix="lifecycle-") as temp
     assert edges(repeated) == expected
     print("PASS full authenticated TLS graph is acyclic, typed and stable", flush=True)
 
+    edge = copy.deepcopy(XR)
+    edge["spec"]["auth"]["callbackHost"] = "preview-67.edge.example.com"
+    profile = copy.deepcopy(PLATFORM)
+    profile["data"]["auth"]["callbackDomain"] = "edge.example.com"
+    resources = managed(render(directory, edge, profile))
+    callback = "https://preview-67.edge.example.com/oauth2/callback"
+    assert resources["echo-oidc"]["spec"]["forProvider"]["redirectUris"] == [callback]
+    service = resources["echo-service"]["spec"]["forProvider"]["manifest"]
+    login = next(c for c in service["spec"]["template"]["spec"]["containers"] if c["name"] == "login")
+    assert "--redirect-url=" + callback in login["args"]
+    assert resources["echo-route"] == managed(bootstrap)["echo-route"]
+
     unready = copy.deepcopy(observed)
     for doc in unready:
         if doc["metadata"]["name"] in ("echo-service", "echo-oidc"):
